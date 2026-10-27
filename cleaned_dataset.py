@@ -15,7 +15,7 @@ if len(sys.argv) < 2:
 
 filename = sys.argv[1]
 
-input_file = os.path.join("raw_data", filename)
+input_file = os.path.join("raw data", filename)
 
 # Create output folder if it doesn't exist
 os.makedirs("cleaned data", exist_ok=True)

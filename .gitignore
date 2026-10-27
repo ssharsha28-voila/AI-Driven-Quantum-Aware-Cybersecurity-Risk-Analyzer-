@@ -1,13 +1,22 @@
-# Raw CIC-IDS2017 datasets
-raw_data/
+# Raw and generated CIC-IDS2017 datasets
+raw data/
+cleaned data/
+
+# Generated investigation artifacts
+label_conflict_rows.csv
+feature_importance.csv
 
 # Python cache
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
 
 # VS Code settings
 .vscode/
 
-# Temporary files
+# Temporary files and logs
 *.tmp
-cleaned data/
+*.log
