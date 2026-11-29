@@ -8,6 +8,15 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from auth import logout_button, require_login
+from quantum_engine import (
+    RATING_ORDER,
+    icon,
+    init_quantum_state,
+    refresh_inventory,
+    render_quantum_page,
+)
+
 
 # ==================================================
 # FILE CONNECTIONS
@@ -23,15 +32,21 @@ METADATA_PATH = MODEL_DIR / "metadata.json"
 DATA_FILE = "cic_test_stream.csv"
 DATA_PATH = BASE_DIR / DATA_FILE
 
-FEATURE_FILE = "feature_importance_deduplicated.csv"
-FEATURE_PATH = BASE_DIR / FEATURE_FILE
-
 STREAM_BENIGN = 300
 STREAM_PER_ATTACK = 25
 
 # These are proxies, not direct measurements of connections or logins.
 CONN_COL = "Total Fwd Packets"
 FAILED_COL = "RST Flag Count"
+
+# Behavioural flow features the third graph may pick from.
+INDICATOR_CANDIDATES = [
+    "Flow Packets/s", "Flow Bytes/s", "Flow Duration", "Flow IAT Mean",
+    "Flow IAT Max", "Fwd Packets/s", "Bwd Packets/s", "Average Packet Size",
+    "Packet Length Mean", "Fwd Packet Length Mean", "Bwd Packet Length Mean",
+    "Total Backward Packets", "SYN Flag Count", "ACK Flag Count",
+    "PSH Flag Count", "URG Flag Count", "Down/Up Ratio",
+]
 
 
 # ==================================================
@@ -42,6 +57,9 @@ st.set_page_config(
     page_icon="🛡️",
     layout="wide",
 )
+
+# Everything below this line requires a signed-in user.
+require_login()
 
 
 # ==================================================
@@ -79,7 +97,7 @@ def normalize_label(raw):
 
 
 # ==================================================
-# DEMO RISK CONFIGURATION
+# ATTACK-SIDE RISK CONFIGURATION
 # ==================================================
 SEV = {
     "NORMAL": 0.0,
@@ -100,164 +118,21 @@ SERVICE = {
     "BOT": "Internal Network / Endpoint",
 }
 
-TOUCHES = {
-    "BRUTE FORCE": ["Key Exchange", "Signature"],
-    "PORT SCAN": ["Key Exchange", "Encryption"],
-    "DOS/DDOS": ["Key Exchange", "Encryption", "Hash"],
-    "WEB ATTACK": ["Key Exchange", "Signature", "Encryption"],
-    "INFILTRATION": ["Key Exchange", "Signature", "Encryption"],
-    "BOT": ["Key Exchange", "Encryption", "Hash"],
-    "NORMAL": None,
-}
-
-RECS = {
-    "BRUTE FORCE": (
-        "Consider ML-KEM for key establishment and ML-DSA for signatures. "
-        "Apply rate limits and multi-factor authentication."
-    ),
-    "PORT SCAN": (
-        "Review exposed ports and firewall rules. Assess key establishment "
-        "and encryption against your organization's security requirements."
-    ),
-    "DOS/DDOS": (
-        "Consider upstream traffic filtering and DDoS mitigation. "
-        "Review cryptographic configurations separately."
-    ),
-    "WEB ATTACK": (
-        "Inspect HTTP requests and validate input. Review TLS configuration "
-        "and consider standardized post-quantum migration where appropriate."
-    ),
-    "INFILTRATION": (
-        "Segment the network, review internal access, and investigate "
-        "affected endpoints."
-    ),
-    "BOT": (
-        "Investigate suspected command-and-control traffic and isolate "
-        "affected hosts when appropriate."
-    ),
-}
-
-
-# Illustrative cryptographic profile.
-# This is NOT discovered from the CIC-IDS2017 dataset or a live network.
-DEFAULT_PROFILE = {
-    "Key Exchange": "RSA-2048",
-    "Signature": "ECC P-256",
-    "Encryption": "AES-128",
-    "Hash": "SHA-1",
-}
-
-CRYPTO = {
-    "Key Exchange": {
-        "RSA-2048": (
-            "Shor's Algorithm",
-            95,
-            "Vulnerable to a sufficiently capable quantum computer.",
-        ),
-        "ML-KEM (Kyber)": (
-            "None known",
-            5,
-            "Post-quantum key encapsulation mechanism.",
-        ),
-    },
-    "Signature": {
-        "ECC P-256": (
-            "Shor's Algorithm",
-            95,
-            "Elliptic-curve signatures are vulnerable to Shor's algorithm.",
-        ),
-        "ML-DSA (Dilithium)": (
-            "None known",
-            5,
-            "Post-quantum digital signature standard.",
-        ),
-    },
-    "Encryption": {
-        "AES-128": (
-            "Grover's Algorithm",
-            55,
-            "Grover's algorithm can reduce the effective brute-force security.",
-        ),
-        "AES-256": (
-            "Grover's Algorithm",
-            15,
-            "Provides a larger security margin against quantum search.",
-        ),
-    },
-    "Hash": {
-        "SHA-1": (
-            "Quantum search",
-            80,
-            "SHA-1 has known classical weaknesses and should not be used "
-            "for collision-resistant security applications.",
-        ),
-        "SHA-3-256": (
-            "Grover's Algorithm",
-            15,
-            "A modern hash with a stronger security margin.",
-        ),
-    },
-}
-
-COMPS = list(CRYPTO)
-
 
 # ==================================================
 # FALLBACK DISPLAY DATA
 # These are illustrative samples, NOT model predictions.
 # ==================================================
 DEMO_SEQUENCE = [
-    {
-        "Threat": "NORMAL", "pps": 120.0, "bps": 45000.0,
-        "conns": 12, "failed": 0, "ip": "N/A",
-    },
-    {
-        "Threat": "NORMAL", "pps": 135.0, "bps": 48000.0,
-        "conns": 14, "failed": 0, "ip": "N/A",
-    },
-    {
-        "Threat": "PORT SCAN", "pps": 850.0, "bps": 120000.0,
-        "conns": 140, "failed": 1, "ip": "N/A",
-    },
-    {
-        "Threat": "NORMAL", "pps": 140.0, "bps": 46000.0,
-        "conns": 15, "failed": 0, "ip": "N/A",
-    },
-    {
-        "Threat": "BRUTE FORCE", "pps": 320.0, "bps": 85000.0,
-        "conns": 45, "failed": 28, "ip": "N/A",
-    },
-    {
-        "Threat": "NORMAL", "pps": 130.0, "bps": 44000.0,
-        "conns": 11, "failed": 0, "ip": "N/A",
-    },
-    {
-        "Threat": "WEB ATTACK", "pps": 410.0, "bps": 210000.0,
-        "conns": 60, "failed": 4, "ip": "N/A",
-    },
-    {
-        "Threat": "DOS/DDOS", "pps": 4500.0, "bps": 3500000.0,
-        "conns": 520, "failed": 2, "ip": "N/A",
-    },
+    {"Threat": "NORMAL", "pps": 120.0, "bps": 45000.0, "conns": 12, "failed": 0, "ip": "N/A"},
+    {"Threat": "NORMAL", "pps": 135.0, "bps": 48000.0, "conns": 14, "failed": 0, "ip": "N/A"},
+    {"Threat": "PORT SCAN", "pps": 850.0, "bps": 120000.0, "conns": 140, "failed": 1, "ip": "N/A"},
+    {"Threat": "NORMAL", "pps": 140.0, "bps": 46000.0, "conns": 15, "failed": 0, "ip": "N/A"},
+    {"Threat": "BRUTE FORCE", "pps": 320.0, "bps": 85000.0, "conns": 45, "failed": 28, "ip": "N/A"},
+    {"Threat": "NORMAL", "pps": 130.0, "bps": 44000.0, "conns": 11, "failed": 0, "ip": "N/A"},
+    {"Threat": "WEB ATTACK", "pps": 410.0, "bps": 210000.0, "conns": 60, "failed": 4, "ip": "N/A"},
+    {"Threat": "DOS/DDOS", "pps": 4500.0, "bps": 3500000.0, "conns": 520, "failed": 2, "ip": "N/A"},
 ]
-
-
-def level(score):
-    if score >= 70:
-        return "HIGH"
-    if score >= 40:
-        return "MEDIUM"
-    return "LOW"
-
-
-def icon(value):
-    return {
-        "HIGH": "🔴",
-        "MEDIUM": "🟠",
-        "LOW": "🟢",
-        "CRITICAL": "🔴",
-        "NORMAL": "🟢",
-    }.get(value, "⚪")
 
 
 # ==================================================
@@ -286,22 +161,6 @@ def load_preprocessing():
     )
 
     return imputer, scaler, metadata
-
-
-def load_features(model):
-    imputer, scaler, metadata = load_preprocessing()
-
-    if metadata is None:
-        raise FileNotFoundError(
-            "Missing preprocessing files or metadata in results/demo_model."
-        )
-
-    features = metadata.get("features")
-
-    if not features:
-        raise ValueError("No model features found in metadata.json.")
-
-    return features
 
 
 # ==================================================
@@ -361,6 +220,75 @@ def load_dataset():
         .sample(frac=1, random_state=42)
         .reset_index(drop=True)
     )
+
+
+# ==================================================
+# EVIDENCE PROFILE (real values from the dataset)
+# For every attack class, find the behavioural feature whose median
+# differs most from BENIGN traffic (robust effect size), and record the
+# benign median to draw as a baseline on the graphs.
+# ==================================================
+@st.cache_data
+def indicator_profile():
+    data = load_dataset()
+
+    if data is None or data.empty:
+        return None
+
+    labels = data["Label"].map(normalize_label)
+
+    candidates = [c for c in INDICATOR_CANDIDATES if c in data.columns]
+    extras = [c for c in (CONN_COL, FAILED_COL) if c in data.columns]
+    all_cols = list(dict.fromkeys(candidates + extras))
+
+    if not all_cols:
+        return None
+
+    num = data[all_cols].apply(pd.to_numeric, errors="coerce")
+    benign = num[labels == "NORMAL"]
+
+    if benign.empty:
+        return None
+
+    base = benign.median()
+    iqr_b = benign.quantile(0.75) - benign.quantile(0.25)
+
+    best = {}
+    for attack in sorted(set(labels) - {"NORMAL"}):
+        group = num.loc[labels == attack, candidates]
+
+        if group.empty or not candidates:
+            continue
+
+        med = group.median()
+        iqr_a = group.quantile(0.75) - group.quantile(0.25)
+
+        scale = (
+            iqr_a / 1.35
+            + iqr_b[candidates] / 1.35
+            + 0.05 * (med.abs() + base[candidates].abs())
+            + 1e-9
+        )
+        separation = ((med - base[candidates]).abs() / scale).dropna()
+
+        if separation.empty:
+            continue
+
+        feature = separation.idxmax()
+        best[attack] = {
+            "feature": feature,
+            "attack_median": float(med[feature]),
+            "benign_median": float(base[feature]),
+            "separation": float(separation[feature]),
+        }
+
+    return {
+        "cols": candidates,
+        "baseline": {
+            c: float(base[c]) for c in all_cols if pd.notna(base[c])
+        },
+        "best": best,
+    }
 
 
 # ==================================================
@@ -472,37 +400,6 @@ def demo_classify(flow):
 
 
 # ==================================================
-# QUANTUM RISK LOOKUP
-# ==================================================
-def quantum_at(attack):
-    rows = []
-    affected_components = TOUCHES.get(attack) or []
-
-    for component in COMPS:
-        algorithm = DEFAULT_PROFILE[component]
-        attack_name, score, note = CRYPTO[component][algorithm]
-        affected = component in affected_components
-
-        rows.append({
-            "Component": component,
-            "Algorithm": algorithm,
-            "Quantum Threat Vector": attack_name,
-            "Risk Score": score,
-            "Risk Level": f"{icon(level(score))} {level(score)}",
-            "Vulnerability Details": note,
-            "Affected by Attack": "✅" if affected else "",
-        })
-
-    affected_scores = [
-        item["Risk Score"]
-        for item in rows
-        if item["Affected by Attack"] == "✅"
-    ]
-
-    return pd.DataFrame(rows), max(affected_scores, default=0)
-
-
-# ==================================================
 # SESSION STATE
 # ==================================================
 ss = st.session_state
@@ -517,6 +414,34 @@ if "initialized" not in ss:
     ss.seq_step = 0
     ss.alert_paused = False
     ss.model_error = None
+    ss.page = "dashboard"
+
+init_quantum_state()
+
+
+def combine_severity(threat_score, quantum_level):
+    """Combine attack severity and quantum rating without a numeric blend."""
+    if threat_score is None:
+        return "UNAVAILABLE"
+
+    attack = (
+        "HIGH" if threat_score >= 70
+        else "MODERATE" if threat_score >= 40
+        else "LOW"
+    )
+
+    attack_rank = RATING_ORDER.index(attack)
+    quantum_rank = RATING_ORDER.index(quantum_level)
+
+    # Active attack on a quantum-exposed system escalates to CRITICAL.
+    if attack_rank >= 2 and quantum_rank >= 2:
+        return "CRITICAL"
+
+    return RATING_ORDER[max(attack_rank, quantum_rank)]
+
+
+def go_to(page):
+    ss.page = page
 
 
 # ==================================================
@@ -525,14 +450,29 @@ if "initialized" not in ss:
 st.title("🛡️ Quantum-Aware Security Monitor")
 
 with st.sidebar:
+    logout_button()
+    st.divider()
+    st.header("Navigation")
+
+    st.button(
+        "📊 LiveDashboard",
+        on_click=go_to,
+        args=("dashboard",),
+        use_container_width=True,
+        type="primary" if ss.page == "dashboard" else "secondary",
+    )
+    st.button(
+        "🔐 Quantum Risk Assessment",
+        on_click=go_to,
+        args=("quantum",),
+        use_container_width=True,
+        type="primary" if ss.page == "quantum" else "secondary",
+    )
+
+    st.divider()
     st.header("Monitoring Controls")
 
     paused = st.toggle("Pause monitoring", False)
-
-    show_quantum_risk = st.toggle(
-        "Enable quantum risk assessment",
-        value=False,
-    )
 
     if st.button("Reset dashboard", use_container_width=True):
         ss.hist = []
@@ -560,15 +500,11 @@ with st.sidebar:
         preprocessing_loaded = False
 
     st.caption(
-        "Model: " + (
-            "✅ loaded" if model_loaded else "⚠️ unavailable"
-        )
+        "Model: " + ("✅ loaded" if model_loaded else "⚠️ unavailable")
     )
-
     st.caption(
-        "Preprocessing: " + (
-            "✅ loaded" if preprocessing_loaded else "⚠️ unavailable"
-        )
+        "Preprocessing: "
+        + ("✅ loaded" if preprocessing_loaded else "⚠️ unavailable")
     )
 
     try:
@@ -577,21 +513,20 @@ with st.sidebar:
         stream_loaded = False
 
     st.caption(
-        "Data: " + (
-            "✅ CIC stream loaded" if stream_loaded
-            else "⚠️ unavailable"
-        )
+        "Data: "
+        + ("✅ CIC stream loaded" if stream_loaded else "⚠️ unavailable")
     )
 
-    st.caption(
-        "Risk profile: illustrative defaults, not live network inventory"
-    )
+# Keep the quantum assessment current on every run.
+refresh_inventory()
 
 
 # ==================================================
 # LIVE DASHBOARD
 # ==================================================
 def live_demo():
+    profile = indicator_profile()
+
     if not paused and not ss.alert_paused:
         flow = demo_traffic(ss.seq_step)
         ss.seq_step += 1
@@ -613,6 +548,15 @@ def live_demo():
             else "Unavailable"
         )
 
+        # Real feature values for the evidence graph (prefixed "ft_").
+        raw_row = flow.get("_raw_row")
+        feature_values = {}
+        if profile is not None and raw_row is not None:
+            feature_values = {
+                f"ft_{col}": safe_number(raw_row, col)
+                for col in profile["cols"]
+            }
+
         ss.hist = (
             ss.hist
             + [{
@@ -624,6 +568,7 @@ def live_demo():
                 "Throughput (bytes/s)": bps,
                 "Connections": connections,
                 "Failed logins": failed,
+                **feature_values,
             }]
         )[-60:]
 
@@ -635,53 +580,28 @@ def live_demo():
                 else None
             )
 
-            if show_quantum_risk:
-                qdf, quantum_score = quantum_at(label)
+            # Quantum risk comes from the inventory engine, not the attack.
+            quantum_level = ss.quantum["overall_level"]
+            overall_level = combine_severity(threat_score, quantum_level)
 
-                overall_score = (
-                    round(0.5 * threat_score + 0.5 * quantum_score, 1)
-                    if threat_score is not None
-                    else None
-                )
-            else:
-                qdf, quantum_score = None, None
-                overall_score = threat_score
-
-            if overall_score is None:
-                overall_level = "UNAVAILABLE"
-            elif overall_score >= 75:
-                overall_level = "CRITICAL"
-            elif overall_score >= 55:
-                overall_level = "HIGH"
-            elif overall_score >= 30:
-                overall_level = "MEDIUM"
-            else:
-                overall_level = "LOW"
-
-            alert = {
+            ss.alerts.insert(0, {
                 "Time": now.strftime("%H:%M:%S"),
                 "Threat": label,
                 "Confidence": confidence_text,
                 "Target Service": SERVICE.get(label, "Unknown service"),
                 "Source": source_ip,
                 "Threat Score": threat_score,
-                "Quantum Risk": (
-                    quantum_score if show_quantum_risk else "Disabled"
-                ),
+                "Quantum Risk": quantum_level,
                 "Overall Severity": overall_level,
-            }
-
-            ss.alerts.insert(0, alert)
+            })
             ss.alerts = ss.alerts[:100]
 
             ss.snap = {
                 "label": label,
                 "conf": confidence,
                 "ts": threat_score,
-                "q": quantum_score,
-                "ov": overall_score,
+                "q": quantum_level,
                 "ol": overall_level,
-                "qdf": qdf,
                 "time": now,
                 "ip": source_ip,
                 "service": SERVICE.get(label, "Unknown service"),
@@ -712,17 +632,7 @@ def live_demo():
         col_banner, col_btn = st.columns([3, 1])
 
         with col_banner:
-            if show_quantum_risk:
-                st.error(
-                    f"**INCIDENT PAUSE:** **{label}** predicted on "
-                    f"**{ss.snap['service']}** (Source: {ss.ip}). "
-                    "Monitoring is paused for review."
-                )
-            else:
-                st.error(
-                    f"**INCIDENT PAUSE:** **{label}** predicted. "
-                    "Monitoring is paused for review."
-                )
+            st.error(f"**INCIDENT PAUSE:** {label} detected. Monitoring paused.")
 
         with col_btn:
             if st.button(
@@ -733,33 +643,27 @@ def live_demo():
                 ss.alert_paused = False
                 st.rerun()
 
+    # Headline: cybersecurity status + overall quantum risk
+    q = ss.quantum
+    head = st.columns(2)
+    head[0].metric("Cybersecurity status", label)
+    head[1].metric(
+        "Overall quantum risk",
+        f"{icon(q['overall_level'])} {q['overall_level']}",
+    )
+    head[1].caption("Details: 🔐 Quantum Risk Assessment (sidebar)")
+
     # Metric cards
-    metrics = st.columns(5)
-
-    metrics[0].metric("Detection Status", label)
-
+    metrics = st.columns(4)
+    metrics[0].metric("Packets/s", f"{latest['Packets/s']:.1f}")
     metrics[1].metric(
-        "Packets/s",
-        f"{latest['Packets/s']:.1f}",
+        "Throughput", f"{latest['Throughput (bytes/s)'] / 1000:.1f} KB/s"
     )
-
-    metrics[2].metric(
-        "Throughput",
-        f"{latest['Throughput (bytes/s)'] / 1000:.1f} KB/s",
-    )
-
-    metrics[3].metric(
-        "RST Flag Count (proxy)",
-        int(latest["Failed logins"]),
-    )
-
-    metrics[4].metric(
-        "Total Forward Packets (proxy)",
-        int(latest["Connections"]),
-    )
+    metrics[2].metric("Failed logins (RST proxy)", int(latest["Failed logins"]))
+    metrics[3].metric("Active connections (proxy)", int(latest["Connections"]))
 
     if label == "NORMAL":
-        st.success("The Random Forest classified this row as NORMAL.")
+        st.success("NORMAL")
 
     elif label == "MODEL ERROR":
         st.error(
@@ -767,7 +671,7 @@ def live_demo():
             "Check the warning above before interpreting this dashboard."
         )
 
-    # Graphs
+        # Graphs
     def make_line(column, title):
         fig = go.Figure()
 
@@ -827,61 +731,7 @@ def live_demo():
         use_container_width=True,
     )
 
-    # ==================================================
-    # QUANTUM RISK AND PQC PANEL
-    # ==================================================
-    if show_quantum_risk:
-        st.subheader("Service Cryptography & Quantum Risk Assessment")
-
-        snapshot = ss.snap
-
-        if snapshot is not None and snapshot["qdf"] is None:
-            snapshot["qdf"], snapshot["q"] = quantum_at(
-                snapshot["label"]
-            )
-
-        if snapshot is None:
-            st.info("No intrusion alert recorded yet.")
-
-        else:
-            col1, col2, col3, col4 = st.columns(4)
-
-            col1.metric("Attacked Service", snapshot["service"])
-
-            col2.metric(
-                "Threat Score",
-                snapshot["ts"] if snapshot["ts"] is not None else "N/A",
-            )
-
-            col3.metric("Max Quantum Risk", snapshot["q"])
-
-            col4.metric("Overall Severity", snapshot["ol"])
-
-            st.caption(
-                "The following cryptographic profile is illustrative. "
-                "The dataset does not identify the actual algorithms used "
-                "by the affected system."
-            )
-
-            st.markdown("##### Illustrative Cryptographic Risk Profile")
-
-            st.dataframe(
-                snapshot["qdf"],
-                hide_index=True,
-                use_container_width=True,
-            )
-
-            st.warning(
-                "**Suggested investigation:** "
-                + RECS.get(
-                    snapshot["label"],
-                    "Review the affected system and its security configuration.",
-                )
-            )
-
-    # ==================================================
-    # ALERT HISTORY AND PREDICTION LOGS
-    # ==================================================
+    # Alert history and prediction logs
     a, b = st.columns([3, 2])
 
     a.subheader("🚩 Alert History")
@@ -898,8 +748,9 @@ def live_demo():
 
     b.subheader("Recent Predictions Log")
 
+    log = df[[c for c in df.columns if not c.startswith("ft_")]]
     b.dataframe(
-        df.tail(10).iloc[::-1],
+        log.tail(10).iloc[::-1],
         hide_index=True,
         use_container_width=True,
         height=220,
@@ -909,7 +760,11 @@ def live_demo():
 # ==================================================
 # MAIN EXECUTION
 # ==================================================
-if not paused and not ss.alert_paused:
+if ss.page == "quantum":
+    render_quantum_page()
+
+elif not paused and not ss.alert_paused:
     st.fragment(run_every=2.0)(live_demo)()
+
 else:
     live_demo()
