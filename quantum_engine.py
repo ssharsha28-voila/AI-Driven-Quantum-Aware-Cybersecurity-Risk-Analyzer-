@@ -645,30 +645,4 @@ def render_quantum_page():
     if ss.inventory_error:
         st.error(ss.inventory_error)
 
-    with st.expander("How ratings are decided"):
-        st.markdown(
-            "**Algorithm tiers (1 = safest, 5 = worst)**\n"
-            "- **5 Severe:** broken by Shor's algorithm (RSA, ECC, DH, DSA) "
-            "or already broken classically (DES, RC4)\n"
-            "- **4 High:** deprecated or classically weak (SHA-1, MD5, 3DES)\n"
-            "- **3 Moderate:** margin reduced by Grover (AES-128) or "
-            "algorithm not recognised\n"
-            "- **2 Low:** adequate margin, review for long-term use "
-            "(AES-192, SHA-224/256)\n"
-            "- **1 Minimal:** strong margin or post-quantum (AES-256, "
-            "SHA-384/512, SHA-3, ML-KEM, ML-DSA, hybrids)\n\n"
-            "Tier 4-5 algorithms count as **high-risk**.\n\n"
-            "**Component rating**\n"
-            "- **CRITICAL:** more than 50% of its algorithms are high-risk\n"
-            "- **HIGH:** at least one high-risk algorithm (50% or fewer)\n"
-            "- **MODERATE:** no high-risk algorithm, but at least one tier 3\n"
-            "- **LOW:** everything is tier 1-2\n\n"
-            "**Overall rating** uses the same rule across components: "
-            "CRITICAL if more than half the components are Critical, "
-            "HIGH if any component is High or Critical, MODERATE if any is "
-            "Moderate, otherwise LOW.\n\n"
-            "These tiers and thresholds are engineering judgements, "
-            "not an official standard."
-        )
-
     st.fragment(run_every=3.0)(_panel)()
