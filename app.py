@@ -53,10 +53,256 @@ INDICATOR_CANDIDATES = [
 # STREAMLIT CONFIGURATION
 # ==================================================
 st.set_page_config(
-    page_title="Quantum-Aware Security Monitor (Demo)",
+    page_title="Quantum-Aware Security Monitor",
     page_icon="🛡️",
     layout="wide",
 )
+
+
+# ==================================================
+# THEME  (dark / red, monospace, corner-bracket cards)
+# ==================================================
+ACCENT = "#e8341c"
+ACCENT_SOFT = "rgba(232, 52, 28, 0.14)"
+OK_COLOR = "#2ecc8f"
+WARN_COLOR = "#f5a524"
+TEXT_DIM = "#8b8486"
+
+THEME_CSS = """
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Inter:wght@400;500;600&display=swap');
+
+:root {
+    --bg: #070304;
+    --panel: #100a0b;
+    --panel-2: #160d0e;
+    --line: rgba(255, 255, 255, 0.08);
+    --accent: #e8341c;
+    --accent-soft: rgba(232, 52, 28, 0.14);
+    --text: #f3eeee;
+    --dim: #8b8486;
+    --ok: #2ecc8f;
+    --warn: #f5a524;
+}
+
+/* ---------- base ---------- */
+html, body, [class*="css"], .stApp {
+    font-family: 'Inter', sans-serif;
+    color: var(--text);
+}
+.stApp {
+    background:
+        radial-gradient(900px 500px at 85% -10%, rgba(232, 52, 28, 0.20), transparent 60%),
+        radial-gradient(700px 400px at -10% 110%, rgba(232, 52, 28, 0.10), transparent 60%),
+        var(--bg);
+}
+header[data-testid="stHeader"] { background: transparent; }
+#MainMenu, footer { visibility: hidden; }
+.block-container { padding-top: 2rem; padding-bottom: 3rem; max-width: 1500px; }
+
+h1, h2, h3, h4 { font-family: 'JetBrains Mono', monospace !important; letter-spacing: -0.01em; }
+
+/* ---------- sidebar ---------- */
+section[data-testid="stSidebar"] {
+    background: #0a0506;
+    border-right: 1px solid var(--line);
+}
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3 {
+    font-family: 'JetBrains Mono', monospace !important;
+    font-size: 0.72rem !important;
+    text-transform: uppercase;
+    letter-spacing: 0.18em;
+    color: var(--dim);
+    font-weight: 500;
+}
+
+/* ---------- buttons ---------- */
+.stButton > button {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    border-radius: 2px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    color: var(--text);
+    padding: 0.6rem 1rem;
+    transition: all 0.15s ease;
+}
+.stButton > button:hover {
+    border-color: var(--accent);
+    color: #fff;
+    background: var(--accent-soft);
+}
+.stButton > button[kind="primary"] {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: #fff;
+    font-weight: 700;
+}
+.stButton > button[kind="primary"]:hover {
+    background: #ff4a30;
+    box-shadow: 0 0 24px rgba(232, 52, 28, 0.45);
+}
+
+/* ---------- metric cards with corner brackets ---------- */
+div[data-testid="stMetric"] {
+    position: relative;
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    border: 1px solid var(--line);
+    padding: 1.1rem 1.2rem;
+    border-radius: 2px;
+}
+div[data-testid="stMetric"]::before,
+div[data-testid="stMetric"]::after {
+    content: "";
+    position: absolute;
+    width: 10px; height: 10px;
+    border: 1px solid var(--accent);
+}
+div[data-testid="stMetric"]::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+div[data-testid="stMetric"]::after  { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+div[data-testid="stMetricLabel"] p {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem !important;
+    text-transform: uppercase;
+    letter-spacing: 0.16em;
+    color: var(--dim);
+}
+div[data-testid="stMetricValue"] {
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 700;
+    font-size: 1.9rem;
+}
+
+/* ---------- hero ---------- */
+.hero {
+    position: relative;
+    border: 1px solid var(--line);
+    background:
+        radial-gradient(600px 260px at 90% 0%, rgba(232, 52, 28, 0.28), transparent 65%),
+        linear-gradient(180deg, #120a0b, #0b0607);
+    padding: 1.8rem 2rem;
+    margin-bottom: 1.4rem;
+    border-radius: 2px;
+}
+.hero::before, .hero::after {
+    content: ""; position: absolute; width: 14px; height: 14px; border: 1px solid var(--accent);
+}
+.hero::before { top: -1px; left: -1px; border-right: 0; border-bottom: 0; }
+.hero::after  { bottom: -1px; right: -1px; border-left: 0; border-top: 0; }
+.eyebrow {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.68rem;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: var(--dim);
+    display: flex; align-items: center; gap: 0.6rem;
+}
+.dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent);
+    animation: pulse 1.6s infinite;
+}
+.dot.paused { background: var(--warn); box-shadow: 0 0 10px var(--warn); animation: none; }
+@keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+.hero h1 {
+    font-size: 2.3rem;
+    line-height: 1.1;
+    font-weight: 700;
+    text-transform: uppercase;
+    margin: 0.7rem 0 0.5rem 0;
+    padding: 0;
+}
+.hero h1 span { color: var(--accent); }
+.hero p { color: var(--dim); font-size: 0.9rem; margin: 0; max-width: 620px; }
+
+/* ---------- status panel ---------- */
+.status-panel {
+    position: relative;
+    border: 1px solid var(--line);
+    background: linear-gradient(180deg, var(--panel-2), var(--panel));
+    padding: 1.1rem 1.3rem;
+    border-radius: 2px;
+    height: 100%;
+}
+.status-panel .lbl {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.66rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--dim);
+}
+.status-panel .val {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.7rem; font-weight: 700; margin-top: 0.35rem;
+    display: flex; align-items: center; gap: 0.7rem;
+}
+.status-panel .sub { font-size: 0.74rem; color: var(--dim); margin-top: 0.35rem; }
+.chip {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.62rem; letter-spacing: 0.14em; text-transform: uppercase;
+    padding: 0.2rem 0.55rem; border-radius: 999px; border: 1px solid; font-weight: 500;
+}
+.chip.ok   { color: var(--ok);     border-color: rgba(46,204,143,.45); background: rgba(46,204,143,.08); }
+.chip.bad  { color: var(--accent); border-color: rgba(232,52,28,.55);  background: var(--accent-soft); }
+.chip.warn { color: var(--warn);   border-color: rgba(245,165,36,.45); background: rgba(245,165,36,.08); }
+
+/* ---------- section headers ---------- */
+.section {
+    display: flex; align-items: center; gap: 0.8rem;
+    margin: 1.8rem 0 0.8rem 0;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.78rem; letter-spacing: 0.2em; text-transform: uppercase;
+}
+.section .bar { width: 22px; height: 2px; background: var(--accent); }
+.section .line { flex: 1; height: 1px; background: var(--line); }
+.section .tag { color: var(--dim); font-size: 0.64rem; }
+
+/* ---------- alerts / banners ---------- */
+div[data-testid="stAlert"] {
+    border-radius: 2px;
+    border: 1px solid var(--line);
+    background: var(--panel-2);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.82rem;
+}
+
+/* ---------- tables / charts ---------- */
+div[data-testid="stDataFrame"] {
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    overflow: hidden;
+}
+div[data-testid="stPlotlyChart"] {
+    border: 1px solid var(--line);
+    background: var(--panel);
+    padding: 0.4rem 0.4rem 0 0.4rem;
+    border-radius: 2px;
+}
+hr { border-color: var(--line) !important; }
+</style>
+"""
+
+st.markdown(THEME_CSS, unsafe_allow_html=True)
+
+
+def section(title, tag=""):
+    """Render a themed section header."""
+    st.markdown(
+        f'<div class="section"><span class="bar"></span>{title}'
+        f'<span class="line"></span><span class="tag">{tag}</span></div>',
+        unsafe_allow_html=True,
+    )
+
+
+def threat_style(label):
+    """Return (colour, chip class, chip text) for a threat label."""
+    if label == "NORMAL":
+        return OK_COLOR, "ok", "SECURE"
+    if label == "MODEL ERROR":
+        return WARN_COLOR, "warn", "UNAVAILABLE"
+    return ACCENT, "bad", "THREAT DETECTED"
+
 
 # Everything below this line requires a signed-in user.
 require_login()
@@ -447,22 +693,29 @@ def go_to(page):
 # ==================================================
 # SIDEBAR AND HEADER
 # ==================================================
-st.title("🛡️ Quantum-Aware Security Monitor")
-
 with st.sidebar:
+    st.markdown(
+        '<div style="display:flex;align-items:center;gap:.6rem;'
+        'font-family:JetBrains Mono,monospace;font-weight:700;'
+        'letter-spacing:.12em;font-size:.85rem;margin:.2rem 0 1rem 0;">'
+        '<span style="width:14px;height:14px;background:#e8341c;'
+        'transform:rotate(45deg);display:inline-block;"></span>'
+        'QUANTUM&nbsp;SENTINEL</div>',
+        unsafe_allow_html=True,
+    )
     logout_button()
     st.divider()
     st.header("Navigation")
 
     st.button(
-        "📊 LiveDashboard",
+        "Live Dashboard",
         on_click=go_to,
         args=("dashboard",),
         use_container_width=True,
         type="primary" if ss.page == "dashboard" else "secondary",
     )
     st.button(
-        "🔐 Quantum Risk Assessment",
+        "Quantum Risk Assessment",
         on_click=go_to,
         args=("quantum",),
         use_container_width=True,
@@ -485,7 +738,7 @@ with st.sidebar:
         st.rerun()
 
     st.divider()
-    st.caption("**Status**")
+    st.header("System Status")
 
     try:
         model_loaded = load_model() is not None
@@ -499,26 +752,120 @@ with st.sidebar:
     except Exception:
         preprocessing_loaded = False
 
-    st.caption(
-        "Model: " + ("✅ loaded" if model_loaded else "⚠️ unavailable")
-    )
-    st.caption(
-        "Preprocessing: "
-        + ("✅ loaded" if preprocessing_loaded else "⚠️ unavailable")
-    )
-
     try:
         stream_loaded = load_dataset() is not None
     except Exception:
         stream_loaded = False
 
-    st.caption(
-        "Data: "
-        + ("✅ CIC stream loaded" if stream_loaded else "⚠️ unavailable")
-    )
+    def status_row(name, ok):
+        cls, txt = ("ok", "ONLINE") if ok else ("warn", "OFFLINE")
+        st.markdown(
+            f'<div style="display:flex;justify-content:space-between;'
+            f'align-items:center;margin:.45rem 0;font-size:.8rem;">'
+            f'<span style="color:#cfc8c9">{name}</span>'
+            f'<span class="chip {cls}">{txt}</span></div>',
+            unsafe_allow_html=True,
+        )
+
+    status_row("Model", model_loaded)
+    status_row("Preprocessing", preprocessing_loaded)
+    status_row("CIC stream", stream_loaded)
 
 # Keep the quantum assessment current on every run.
 refresh_inventory()
+
+# Hero header (dashboard page only; the quantum page has its own header).
+if ss.page == "dashboard":
+    live_state = "paused" if (paused or ss.alert_paused) else ""
+    live_text = (
+        "Monitoring paused" if live_state else "Live monitoring active"
+    )
+    st.markdown(
+        f"""
+        <div class="hero">
+            <div class="eyebrow"><span class="dot {live_state}"></span>{live_text}</div>
+            <h1>Quantum-aware <span>threat intelligence</span></h1>
+            <p>Real-time network intrusion detection combined with a
+            post-quantum cryptographic risk assessment of your infrastructure.</p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+else:
+    st.markdown(
+        '<div class="eyebrow" style="margin-bottom:.6rem;">'
+        '<span class="dot"></span>Quantum Sentinel</div>',
+        unsafe_allow_html=True,
+    )
+
+
+# ==================================================
+# CHART HELPER
+# ==================================================
+def make_line(df, column, title):
+    fig = go.Figure()
+
+    fig.add_trace(
+        go.Scatter(
+            x=df["Time"],
+            y=df[column],
+            mode="lines",
+            name=column,
+            line=dict(color=ACCENT, width=2, shape="spline", smoothing=0.5),
+            fill="tozeroy",
+            fillcolor="rgba(232, 52, 28, 0.10)",
+            hovertemplate="%{y:,.1f}<extra></extra>",
+        )
+    )
+
+    anomalies = df[~df["Threat"].isin(["NORMAL", "MODEL ERROR"])]
+
+    if not anomalies.empty:
+        fig.add_trace(
+            go.Scatter(
+                x=anomalies["Time"],
+                y=anomalies[column],
+                mode="markers",
+                name="Predicted attack",
+                marker=dict(
+                    color="#ffffff",
+                    size=9,
+                    line=dict(color=ACCENT, width=2),
+                ),
+                customdata=anomalies["Threat"],
+                hovertemplate="%{customdata}: %{y:,.1f}<extra></extra>",
+            )
+        )
+
+    fig.update_layout(
+        title=dict(
+            text=title.upper(),
+            font=dict(family="JetBrains Mono, monospace", size=11, color=TEXT_DIM),
+            x=0.02,
+        ),
+        height=250,
+        margin=dict(l=10, r=10, t=40, b=10),
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="JetBrains Mono, monospace", size=10, color=TEXT_DIM),
+        showlegend=False,
+        hovermode="x unified",
+        xaxis=dict(showgrid=False, zeroline=False, linecolor="rgba(255,255,255,0.08)"),
+        yaxis=dict(
+            gridcolor="rgba(255,255,255,0.06)",
+            zeroline=False,
+            linecolor="rgba(0,0,0,0)",
+        ),
+        modebar_remove=[
+            "toImage",
+            "zoom2d",
+            "pan2d",
+            "autoScale2d",
+            "resetScale2d",
+        ],
+    )
+
+    return fig
 
 
 # ==================================================
@@ -625,18 +972,20 @@ def live_demo():
     # Status banners
     if paused:
         st.info(
-            "**Monitoring Paused Manually** — Displaying current dashboard state."
+            "**Monitoring paused manually.** Displaying current dashboard state."
         )
 
     elif ss.alert_paused and ss.snap is not None:
         col_banner, col_btn = st.columns([3, 1])
 
         with col_banner:
-            st.error(f"**INCIDENT PAUSE:** {label} detected. Monitoring paused.")
+            st.error(
+                f"**INCIDENT PAUSE:** {label} detected. Monitoring paused."
+            )
 
         with col_btn:
             if st.button(
-                "🔓 Bypass & Resume",
+                "Bypass & Resume",
                 type="primary",
                 use_container_width=True,
             ):
@@ -645,115 +994,101 @@ def live_demo():
 
     # Headline: cybersecurity status + overall quantum risk
     q = ss.quantum
+    color, chip_cls, chip_txt = threat_style(label)
+    conf_val = latest["Confidence"]
+    conf_sub = (
+        f"Model confidence {conf_val:.0%}"
+        if pd.notna(conf_val) else "Model confidence unavailable"
+    )
+
     head = st.columns(2)
-    head[0].metric("Cybersecurity status", label)
-    head[1].metric(
-        "Overall quantum risk",
-        f"{icon(q['overall_level'])} {q['overall_level']}",
+    head[0].markdown(
+        f"""
+        <div class="status-panel">
+            <div class="lbl">Cybersecurity status</div>
+            <div class="val" style="color:{color}">{label}
+                <span class="chip {chip_cls}">{chip_txt}</span></div>
+            <div class="sub">{conf_sub}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
-    head[1].caption("Details: 🔐 Quantum Risk Assessment (sidebar)")
 
-    # Metric cards
-    metrics = st.columns(4)
-    metrics[0].metric("Packets/s", f"{latest['Packets/s']:.1f}")
-    metrics[1].metric(
-        "Throughput", f"{latest['Throughput (bytes/s)'] / 1000:.1f} KB/s"
+    q_level = q["overall_level"]
+    q_cls = (
+        "bad" if q_level in ("HIGH", "CRITICAL")
+        else "warn" if q_level == "MODERATE"
+        else "ok"
     )
-    metrics[2].metric("Failed logins (RST proxy)", int(latest["Failed logins"]))
-    metrics[3].metric("Active connections (proxy)", int(latest["Connections"]))
+    head[1].markdown(
+        f"""
+        <div class="status-panel">
+            <div class="lbl">Overall quantum risk</div>
+            <div class="val">{icon(q_level)} {q_level}
+                <span class="chip {q_cls}">POST-QUANTUM</span></div>
+            <div class="sub">Details in Quantum Risk Assessment (sidebar)</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-    if label == "NORMAL":
-        st.success("NORMAL")
-
-    elif label == "MODEL ERROR":
+    if label == "MODEL ERROR":
         st.error(
             "No valid model prediction is available. "
             "Check the warning above before interpreting this dashboard."
         )
 
-        # Graphs
-    def make_line(column, title):
-        fig = go.Figure()
+    # Metric cards
+    section("Live telemetry", "UPDATED EVERY 2s")
+    metrics = st.columns(4)
+    metrics[0].metric("Packets/s", f"{latest['Packets/s']:,.1f}")
+    metrics[1].metric(
+        "Throughput", f"{latest['Throughput (bytes/s)'] / 1000:,.1f} KB/s"
+    )
+    metrics[2].metric("Failed logins (RST proxy)", int(latest["Failed logins"]))
+    metrics[3].metric("Active connections (proxy)", int(latest["Connections"]))
 
-        fig.add_trace(
-            go.Scatter(
-                x=df["Time"],
-                y=df[column],
-                mode="lines",
-                name=column,
-            )
-        )
-
-        anomalies = df[
-            ~df["Threat"].isin(["NORMAL", "MODEL ERROR"])
-        ]
-
-        if not anomalies.empty:
-            fig.add_trace(
-                go.Scatter(
-                    x=anomalies["Time"],
-                    y=anomalies[column],
-                    mode="markers",
-                    name="Predicted attack",
-                    marker=dict(color="red", size=8),
-                )
-            )
-
-        fig.update_layout(
-            title=title,
-            height=240,
-            margin=dict(l=10, r=10, t=35, b=10),
-            modebar_remove=[
-                "toImage",
-                "zoom2d",
-                "pan2d",
-                "autoScale2d",
-                "resetScale2d",
-            ],
-        )
-
-        return fig
-
+    # Graphs
+    section("Traffic analysis", "LAST 60 SAMPLES")
     c1, c2, c3 = st.columns(3)
 
     c1.plotly_chart(
-        make_line("Packets/s", "Packets per second"),
+        make_line(df, "Packets/s", "Packets per second"),
         use_container_width=True,
     )
-
     c2.plotly_chart(
-        make_line("Connections", "Total forward packets (proxy)"),
+        make_line(df, "Connections", "Total forward packets (proxy)"),
         use_container_width=True,
     )
-
     c3.plotly_chart(
-        make_line("Failed logins", "RST flag count (proxy)"),
+        make_line(df, "Failed logins", "RST flag count (proxy)"),
         use_container_width=True,
     )
 
     # Alert history and prediction logs
+    section("Incident log", f"{len(ss.alerts)} ALERTS")
     a, b = st.columns([3, 2])
 
-    a.subheader("🚩 Alert History")
+    a.caption("ALERT HISTORY")
 
     if ss.alerts:
         a.dataframe(
             pd.DataFrame(ss.alerts),
             hide_index=True,
             use_container_width=True,
-            height=220,
+            height=240,
         )
     else:
         a.info("No alerts recorded.")
 
-    b.subheader("Recent Predictions Log")
+    b.caption("RECENT PREDICTIONS")
 
     log = df[[c for c in df.columns if not c.startswith("ft_")]]
     b.dataframe(
         log.tail(10).iloc[::-1],
         hide_index=True,
         use_container_width=True,
-        height=220,
+        height=240,
     )
 
 
