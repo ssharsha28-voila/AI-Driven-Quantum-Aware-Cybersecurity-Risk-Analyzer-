@@ -1,0 +1,16 @@
+LSTM Baseline - CIC-IDS2017
+Dataset: cic_ids2017_conflict_free.csv
+Rows: 2,571,115
+Features: 65
+Classes: 15
+Split: GroupShuffleSplit, 80% train / 20% test
+Epochs completed: 5 (early stopping)
+Accuracy: 0.3729
+Macro Precision: 0.1910
+Macro Recall: 0.5522
+Macro F1: 0.1700
+
+Limitations:
+- Each flow's 65 features were treated as a sequence, not a real temporal sequence.
+- Rare classes have very small test support.
+- This is an exploratory LSTM baseline, not the final TDA-LSTM model.

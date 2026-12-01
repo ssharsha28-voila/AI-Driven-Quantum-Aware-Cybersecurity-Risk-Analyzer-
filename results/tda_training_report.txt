@@ -1,0 +1,25 @@
+Exploratory TDA + Random Forest experiment
+
+                            precision    recall  f1-score   support
+
+                    BENIGN       0.67      1.00      0.80         2
+                       Bot       1.00      0.33      0.50         3
+                      DDoS       0.67      1.00      0.80         2
+             DoS GoldenEye       1.00      0.67      0.80         3
+                  DoS Hulk       1.00      1.00      1.00         3
+          DoS Slowhttptest       0.33      0.50      0.40         2
+             DoS slowloris       1.00      0.67      0.80         3
+               FTP-Patator       1.00      1.00      1.00         3
+                Heartbleed       1.00      1.00      1.00         2
+              Infiltration       1.00      1.00      1.00         2
+                  PortScan       0.50      0.33      0.40         3
+               SSH-Patator       1.00      1.00      1.00         2
+  Web Attack - Brute Force       0.75      1.00      0.86         3
+Web Attack - Sql Injection       1.00      1.00      1.00         2
+          Web Attack - XSS       0.75      1.00      0.86         3
+
+                  accuracy                           0.82        38
+                 macro avg       0.84      0.83      0.81        38
+              weighted avg       0.85      0.82      0.81        38
+
+Macro F1: 0.8143

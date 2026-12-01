@@ -1,0 +1,83 @@
+
+============================================================
+Original features
+Accuracy: 0.8927
+Macro F1: 0.8825
+
+                            precision    recall  f1-score   support
+
+                    BENIGN       0.95      0.78      0.86        27
+                       Bot       0.87      1.00      0.93        20
+                      DDoS       1.00      1.00      1.00        26
+             DoS GoldenEye       0.88      0.92      0.90        25
+                  DoS Hulk       0.97      1.00      0.98        30
+          DoS Slowhttptest       1.00      1.00      1.00        25
+             DoS slowloris       1.00      1.00      1.00        23
+               FTP-Patator       1.00      1.00      1.00        24
+                Heartbleed       1.00      1.00      1.00         4
+              Infiltration       1.00      0.86      0.92         7
+                  PortScan       0.96      1.00      0.98        23
+               SSH-Patator       0.96      1.00      0.98        27
+  Web Attack - Brute Force       0.62      0.54      0.58        28
+Web Attack - Sql Injection       0.67      0.50      0.57         8
+          Web Attack - XSS       0.48      0.60      0.53        20
+
+                  accuracy                           0.89       317
+                 macro avg       0.89      0.88      0.88       317
+              weighted avg       0.90      0.89      0.89       317
+
+
+============================================================
+TDA features
+Accuracy: 0.7445
+Macro F1: 0.7146
+
+                            precision    recall  f1-score   support
+
+                    BENIGN       0.72      0.48      0.58        27
+                       Bot       0.79      0.95      0.86        20
+                      DDoS       0.78      0.69      0.73        26
+             DoS GoldenEye       0.81      0.84      0.82        25
+                  DoS Hulk       0.84      0.90      0.87        30
+          DoS Slowhttptest       0.76      0.52      0.62        25
+             DoS slowloris       0.88      0.91      0.89        23
+               FTP-Patator       1.00      1.00      1.00        24
+                Heartbleed       0.75      0.75      0.75         4
+              Infiltration       0.50      0.57      0.53         7
+                  PortScan       0.75      0.91      0.82        23
+               SSH-Patator       0.90      1.00      0.95        27
+  Web Attack - Brute Force       0.39      0.46      0.43        28
+Web Attack - Sql Injection       1.00      0.25      0.40         8
+          Web Attack - XSS       0.42      0.50      0.45        20
+
+                  accuracy                           0.74       317
+                 macro avg       0.75      0.72      0.71       317
+              weighted avg       0.76      0.74      0.74       317
+
+
+============================================================
+Hybrid features
+Accuracy: 0.8896
+Macro F1: 0.8799
+
+                            precision    recall  f1-score   support
+
+                    BENIGN       1.00      0.81      0.90        27
+                       Bot       0.87      1.00      0.93        20
+                      DDoS       1.00      1.00      1.00        26
+             DoS GoldenEye       0.88      0.92      0.90        25
+                  DoS Hulk       0.94      1.00      0.97        30
+          DoS Slowhttptest       1.00      1.00      1.00        25
+             DoS slowloris       1.00      1.00      1.00        23
+               FTP-Patator       1.00      1.00      1.00        24
+                Heartbleed       1.00      1.00      1.00         4
+              Infiltration       1.00      0.86      0.92         7
+                  PortScan       0.96      1.00      0.98        23
+               SSH-Patator       1.00      1.00      1.00        27
+  Web Attack - Brute Force       0.58      0.50      0.54        28
+Web Attack - Sql Injection       0.67      0.50      0.57         8
+          Web Attack - XSS       0.44      0.55      0.49        20
+
+                  accuracy                           0.89       317
+                 macro avg       0.89      0.88      0.88       317
+              weighted avg       0.89      0.89      0.89       317

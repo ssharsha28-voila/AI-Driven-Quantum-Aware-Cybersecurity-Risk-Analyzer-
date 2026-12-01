@@ -1,0 +1,28 @@
+{
+    "accuracy": 0.138801261829653,
+    "macro_precision": 0.026725234270414993,
+    "macro_recall": 0.11527879527879528,
+    "macro_f1": 0.040360965734100064,
+    "train_rows": 951,
+    "test_rows": 317,
+    "feature_count": 78,
+    "tda_dimensions": 8,
+    "neighbors": 40,
+    "classes": [
+        "BENIGN",
+        "Bot",
+        "DDoS",
+        "DoS GoldenEye",
+        "DoS Hulk",
+        "DoS Slowhttptest",
+        "DoS slowloris",
+        "FTP-Patator",
+        "Heartbleed",
+        "Infiltration",
+        "PortScan",
+        "SSH-Patator",
+        "Web Attack - Brute Force",
+        "Web Attack - Sql Injection",
+        "Web Attack - XSS"
+    ]
+}
