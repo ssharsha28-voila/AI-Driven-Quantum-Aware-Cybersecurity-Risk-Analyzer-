@@ -1,3 +1,5 @@
 results/*
 !results/demo_model_top20_new/
 !results/demo_model_top20_new/**
+.vscode/
+__pycache__/
