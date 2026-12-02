@@ -12,6 +12,7 @@ from auth import logout_button, require_login
 from quantum_engine import (
     RATING_ORDER,
     icon,
+    assess_attack,
     init_quantum_state,
     refresh_inventory,
     render_quantum_page,
@@ -22,7 +23,7 @@ from quantum_engine import (
 # FILE CONNECTIONS
 # ==================================================
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_DIR = BASE_DIR / "results" / "demo_model_top20"
+MODEL_DIR = BASE_DIR / "results" / "demo_model_top20_new"
 
 MODEL_PATH = MODEL_DIR / "model.joblib"
 IMPUTER_PATH = MODEL_DIR / "imputer.joblib"
@@ -35,17 +36,15 @@ DATA_PATH = BASE_DIR / DATA_FILE
 STREAM_BENIGN = 300
 STREAM_PER_ATTACK = 25
 
-# These are proxies, not direct measurements of connections or logins.
-CONN_COL = "Total Fwd Packets"
-FAILED_COL = "RST Flag Count"
-
-# Behavioural flow features the third graph may pick from.
-INDICATOR_CANDIDATES = [
-    "Flow Packets/s", "Flow Bytes/s", "Flow Duration", "Flow IAT Mean",
-    "Flow IAT Max", "Fwd Packets/s", "Bwd Packets/s", "Average Packet Size",
-    "Packet Length Mean", "Fwd Packet Length Mean", "Bwd Packet Length Mean",
-    "Total Backward Packets", "SYN Flag Count", "ACK Flag Count",
-    "PSH Flag Count", "URG Flag Count", "Down/Up Ratio",
+# Dashboard indicators: all are genuine inputs from the supplied top-20 model.
+# They are selected for interpretability and useful traffic-behaviour coverage,
+# not presented as a ranking of the model's learned feature importances.
+DISPLAY_FEATURES = [
+    {"column": "Flow Packets/s", "label": "Packet rate", "unit": "packets/s"},
+    {"column": "Fwd Packets/s", "label": "Forward packet rate", "unit": "packets/s"},
+    {"column": "Bwd Packets/s", "label": "Backward packet rate", "unit": "packets/s"},
+    {"column": "Flow Duration", "label": "Flow duration", "unit": "µs"},
+    {"column": "Flow IAT Mean", "label": "Mean inter-arrival time", "unit": "µs"},
 ]
 
 
@@ -361,7 +360,7 @@ SERVICE = {
     "DOS/DDOS": "Network Service Endpoint",
     "WEB ATTACK": "Web Application Firewall / Gateway",
     "INFILTRATION": "Internal Network / Endpoint",
-    "BOT": "Internal Network / Endpoint",
+    "BOT": "Outbound Proxy / DNS Gateway",
 }
 
 
@@ -407,6 +406,14 @@ def load_preprocessing():
     )
 
     return imputer, scaler, metadata
+
+
+def get_model_features():
+    """Return the feature names actually used by the saved model."""
+    _, _, metadata = load_preprocessing()
+    if not metadata:
+        return []
+    return list(metadata.get("features", []))
 
 
 # ==================================================
@@ -469,75 +476,6 @@ def load_dataset():
 
 
 # ==================================================
-# EVIDENCE PROFILE (real values from the dataset)
-# For every attack class, find the behavioural feature whose median
-# differs most from BENIGN traffic (robust effect size), and record the
-# benign median to draw as a baseline on the graphs.
-# ==================================================
-@st.cache_data
-def indicator_profile():
-    data = load_dataset()
-
-    if data is None or data.empty:
-        return None
-
-    labels = data["Label"].map(normalize_label)
-
-    candidates = [c for c in INDICATOR_CANDIDATES if c in data.columns]
-    extras = [c for c in (CONN_COL, FAILED_COL) if c in data.columns]
-    all_cols = list(dict.fromkeys(candidates + extras))
-
-    if not all_cols:
-        return None
-
-    num = data[all_cols].apply(pd.to_numeric, errors="coerce")
-    benign = num[labels == "NORMAL"]
-
-    if benign.empty:
-        return None
-
-    base = benign.median()
-    iqr_b = benign.quantile(0.75) - benign.quantile(0.25)
-
-    best = {}
-    for attack in sorted(set(labels) - {"NORMAL"}):
-        group = num.loc[labels == attack, candidates]
-
-        if group.empty or not candidates:
-            continue
-
-        med = group.median()
-        iqr_a = group.quantile(0.75) - group.quantile(0.25)
-
-        scale = (
-            iqr_a / 1.35
-            + iqr_b[candidates] / 1.35
-            + 0.05 * (med.abs() + base[candidates].abs())
-            + 1e-9
-        )
-        separation = ((med - base[candidates]).abs() / scale).dropna()
-
-        if separation.empty:
-            continue
-
-        feature = separation.idxmax()
-        best[attack] = {
-            "feature": feature,
-            "attack_median": float(med[feature]),
-            "benign_median": float(base[feature]),
-            "separation": float(separation[feature]),
-        }
-
-    return {
-        "cols": candidates,
-        "baseline": {
-            c: float(base[c]) for c in all_cols if pd.notna(base[c])
-        },
-        "best": best,
-    }
-
-
-# ==================================================
 # DATASET ADAPTER
 # ==================================================
 def safe_number(row, column, default=0.0):
@@ -556,10 +494,6 @@ def demo_traffic(step_index):
         sample = DEMO_SEQUENCE[step_index % len(DEMO_SEQUENCE)]
 
         return {
-            "Flow Packets/s": sample["pps"],
-            "Flow Bytes/s": sample["bps"],
-            "Active Connections": sample["conns"],
-            "Failed Logins": sample["failed"],
             "Source IP": sample["ip"],
             "_demo_threat": sample["Threat"],
             "_raw_row": None,
@@ -568,10 +502,6 @@ def demo_traffic(step_index):
     row = data.iloc[step_index % len(data)]
 
     return {
-        "Flow Packets/s": safe_number(row, "Flow Packets/s"),
-        "Flow Bytes/s": safe_number(row, "Flow Bytes/s"),
-        "Active Connections": int(safe_number(row, CONN_COL)),
-        "Failed Logins": int(safe_number(row, FAILED_COL)),
         "Source IP": str(row.get("Source IP", "N/A")),
         "_demo_threat": normalize_label(row["Label"]),
         "_raw_row": row,
@@ -587,7 +517,7 @@ def demo_classify(flow):
 
     if model is None:
         ss.model_error = (
-            "Model not found. Check results/demo_model/model.joblib."
+            "Model not found. Check results/demo_model_top20/model.joblib."
         )
         return "MODEL ERROR", None
 
@@ -663,6 +593,33 @@ if "initialized" not in ss:
     ss.page = "dashboard"
 
 init_quantum_state()
+
+# Clear only the old chart history when switching to the feature-based layout.
+if ss.get("dashboard_data_version") != 2:
+    ss.hist = []
+    ss.seq_step = 0
+    ss.dashboard_data_version = 2
+
+
+def current_quantum_level(attack=None):
+    """Return the mapped component's rating, or the highest inventory rating.
+
+    quantum_engine.py exposes assessments under ss.quantum["components"];
+    it does not provide an "overall_level" field.
+    """
+    if attack and str(attack).upper() not in ("NORMAL", "BENIGN", "MODEL ERROR"):
+        impact = assess_attack(attack)
+        if impact is not None:
+            return impact["rating"]
+
+    ratings = [
+        item.get("rating", "LOW")
+        for item in ss.quantum.get("components", {}).values()
+    ]
+    if not ratings:
+        return "LOW"
+
+    return max(ratings, key=lambda value: RATING_ORDER.index(value))
 
 
 def combine_severity(threat_score, quantum_level):
@@ -802,24 +759,23 @@ else:
 # ==================================================
 # CHART HELPER
 # ==================================================
-def make_line(df, column, title):
+def make_line(df, column, title, yaxis_title=""):
+    """Plot one real model-input feature over the latest samples."""
     fig = go.Figure()
-
     fig.add_trace(
         go.Scatter(
             x=df["Time"],
             y=df[column],
             mode="lines",
-            name=column,
+            name=title,
             line=dict(color=ACCENT, width=2, shape="spline", smoothing=0.5),
             fill="tozeroy",
             fillcolor="rgba(232, 52, 28, 0.10)",
-            hovertemplate="%{y:,.1f}<extra></extra>",
+            hovertemplate="%{y:,.3f}<extra></extra>",
         )
     )
 
     anomalies = df[~df["Threat"].isin(["NORMAL", "MODEL ERROR"])]
-
     if not anomalies.empty:
         fig.add_trace(
             go.Scatter(
@@ -827,44 +783,64 @@ def make_line(df, column, title):
                 y=anomalies[column],
                 mode="markers",
                 name="Predicted attack",
-                marker=dict(
-                    color="#ffffff",
-                    size=9,
-                    line=dict(color=ACCENT, width=2),
-                ),
+                marker=dict(color="#ffffff", size=8, line=dict(color=ACCENT, width=2)),
                 customdata=anomalies["Threat"],
-                hovertemplate="%{customdata}: %{y:,.1f}<extra></extra>",
+                hovertemplate="%{customdata}: %{y:,.3f}<extra></extra>",
             )
         )
 
     fig.update_layout(
-        title=dict(
-            text=title.upper(),
-            font=dict(family="JetBrains Mono, monospace", size=11, color=TEXT_DIM),
-            x=0.02,
-        ),
-        height=250,
+        title=dict(text=title.upper(), font=dict(family="JetBrains Mono, monospace", size=11, color=TEXT_DIM), x=0.02),
+        height=270,
         margin=dict(l=10, r=10, t=40, b=10),
         paper_bgcolor="rgba(0,0,0,0)",
         plot_bgcolor="rgba(0,0,0,0)",
         font=dict(family="JetBrains Mono, monospace", size=10, color=TEXT_DIM),
         showlegend=False,
         hovermode="x unified",
-        xaxis=dict(showgrid=False, zeroline=False, linecolor="rgba(255,255,255,0.08)"),
-        yaxis=dict(
-            gridcolor="rgba(255,255,255,0.06)",
-            zeroline=False,
-            linecolor="rgba(0,0,0,0)",
-        ),
-        modebar_remove=[
-            "toImage",
-            "zoom2d",
-            "pan2d",
-            "autoScale2d",
-            "resetScale2d",
-        ],
+        xaxis=dict(title="Sample time", showgrid=False, zeroline=False, linecolor="rgba(255,255,255,0.08)"),
+        yaxis=dict(title=yaxis_title, gridcolor="rgba(255,255,255,0.06)", zeroline=False, linecolor="rgba(0,0,0,0)"),
+        modebar_remove=["toImage", "zoom2d", "pan2d", "autoScale2d", "resetScale2d"],
     )
+    return fig
 
+
+def make_directional_rate_chart(df):
+    """Compare forward and backward packet rates on the same unit scale."""
+    fig = go.Figure()
+    series = [
+        ("ft_Fwd Packets/s", "Forward packets/s", ACCENT),
+        ("ft_Bwd Packets/s", "Backward packets/s", "#e6a15a"),
+    ]
+    anomalies = df[~df["Threat"].isin(["NORMAL", "MODEL ERROR"])]
+
+    for column, label, color in series:
+        if column not in df.columns:
+            continue
+        fig.add_trace(go.Scatter(
+            x=df["Time"], y=df[column], mode="lines", name=label,
+            line=dict(color=color, width=2),
+            hovertemplate=f"{label}: %{{y:,.3f}} packets/s<extra></extra>",
+        ))
+        if not anomalies.empty:
+            fig.add_trace(go.Scatter(
+                x=anomalies["Time"], y=anomalies[column], mode="markers",
+                marker=dict(color=color, size=7, line=dict(color="#ffffff", width=1)),
+                customdata=anomalies["Threat"], showlegend=False,
+                hovertemplate="%{customdata}<extra></extra>",
+            ))
+
+    fig.update_layout(
+        title=dict(text="FORWARD VS BACKWARD PACKET RATE", font=dict(family="JetBrains Mono, monospace", size=11, color=TEXT_DIM), x=0.02),
+        height=270, margin=dict(l=10, r=10, t=40, b=10),
+        paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+        font=dict(family="JetBrains Mono, monospace", size=10, color=TEXT_DIM),
+        hovermode="x unified",
+        legend=dict(orientation="h", y=1.12, x=0.02),
+        xaxis=dict(title="Sample time", showgrid=False, zeroline=False),
+        yaxis=dict(title="Packets/s", gridcolor="rgba(255,255,255,0.06)", zeroline=False),
+        modebar_remove=["toImage", "zoom2d", "pan2d", "autoScale2d", "resetScale2d"],
+    )
     return fig
 
 
@@ -872,7 +848,12 @@ def make_line(df, column, title):
 # LIVE DASHBOARD
 # ==================================================
 def live_demo():
-    profile = indicator_profile()
+    model_features = get_model_features()
+    available_features = set(model_features)
+    displayed_features = [
+        item for item in DISPLAY_FEATURES
+        if item["column"] in available_features
+    ]
 
     if not paused and not ss.alert_paused:
         flow = demo_traffic(ss.seq_step)
@@ -881,10 +862,6 @@ def live_demo():
         label, confidence = demo_classify(flow)
         now = datetime.now()
 
-        pps = float(flow["Flow Packets/s"])
-        bps = float(flow["Flow Bytes/s"])
-        connections = int(flow["Active Connections"])
-        failed = int(flow["Failed Logins"])
         source_ip = str(flow["Source IP"])
 
         ss.ip = source_ip
@@ -895,13 +872,14 @@ def live_demo():
             else "Unavailable"
         )
 
-        # Real feature values for the evidence graph (prefixed "ft_").
+        # Store the exact model inputs so the dashboard can graph the
+        # features that actually drive this Random Forest prediction.
         raw_row = flow.get("_raw_row")
         feature_values = {}
-        if profile is not None and raw_row is not None:
+        if raw_row is not None and model_features:
             feature_values = {
-                f"ft_{col}": safe_number(raw_row, col)
-                for col in profile["cols"]
+                f"ft_{feature}": safe_number(raw_row, feature)
+                for feature in model_features
             }
 
         ss.hist = (
@@ -911,10 +889,6 @@ def live_demo():
                 "Threat": label,
                 "Actual": flow["_demo_threat"],
                 "Confidence": confidence,
-                "Packets/s": pps,
-                "Throughput (bytes/s)": bps,
-                "Connections": connections,
-                "Failed logins": failed,
                 **feature_values,
             }]
         )[-60:]
@@ -927,8 +901,8 @@ def live_demo():
                 else None
             )
 
-            # Quantum risk comes from the inventory engine, not the attack.
-            quantum_level = ss.quantum["overall_level"]
+            # The detected attack selects its component in crypto_inventory.json.
+            quantum_level = current_quantum_level(label)
             overall_level = combine_severity(threat_score, quantum_level)
 
             ss.alerts.insert(0, {
@@ -993,7 +967,7 @@ def live_demo():
                 st.rerun()
 
     # Headline: cybersecurity status + overall quantum risk
-    q = ss.quantum
+    q_level = current_quantum_level(label)
     color, chip_cls, chip_txt = threat_style(label)
     conf_val = latest["Confidence"]
     conf_sub = (
@@ -1014,7 +988,6 @@ def live_demo():
         unsafe_allow_html=True,
     )
 
-    q_level = q["overall_level"]
     q_cls = (
         "bad" if q_level in ("HIGH", "CRITICAL")
         else "warn" if q_level == "MODERATE"
@@ -1038,32 +1011,61 @@ def live_demo():
             "Check the warning above before interpreting this dashboard."
         )
 
-    # Metric cards
-    section("Live telemetry", "UPDATED EVERY 2s")
-    metrics = st.columns(4)
-    metrics[0].metric("Packets/s", f"{latest['Packets/s']:,.1f}")
-    metrics[1].metric(
-        "Throughput", f"{latest['Throughput (bytes/s)'] / 1000:,.1f} KB/s"
-    )
-    metrics[2].metric("Failed logins (RST proxy)", int(latest["Failed logins"]))
-    metrics[3].metric("Active connections (proxy)", int(latest["Connections"]))
+    # Selected traffic indicators: all are among the saved model's 20 inputs.
+    section("Key network indicators", "MODEL INPUT FEATURES")
+    metric_features = [
+        item for item in displayed_features
+        if item["column"] in ("Flow Packets/s", "Fwd Packets/s", "Bwd Packets/s", "Flow Duration")
+    ]
 
-    # Graphs
-    section("Traffic analysis", "LAST 60 SAMPLES")
-    c1, c2, c3 = st.columns(3)
+    def display_number(value):
+        if pd.isna(value):
+            return "—"
+        value = float(value)
+        if abs(value) >= 1_000_000:
+            return f"{value / 1_000_000:,.2f}M"
+        if abs(value) >= 1_000:
+            return f"{value:,.1f}"
+        return f"{value:,.2f}"
 
-    c1.plotly_chart(
-        make_line(df, "Packets/s", "Packets per second"),
-        use_container_width=True,
+    if metric_features:
+        metric_cols = st.columns(len(metric_features))
+        for metric_col, feature in zip(metric_cols, metric_features):
+            key = f"ft_{feature['column']}"
+            value = latest.get(key, np.nan)
+            metric_col.metric(
+                feature["label"],
+                f"{display_number(value)} {feature['unit']}",
+            )
+    else:
+        st.warning("None of the selected indicators are available in metadata.json.")
+
+    section("Traffic behaviour", "LAST 60 SAMPLES")
+    st.caption(
+        "Charts use the raw values of these model-input features from "
+        "cic_test_stream.csv. This is a dataset replay, not live packet capture."
     )
-    c2.plotly_chart(
-        make_line(df, "Connections", "Total forward packets (proxy)"),
-        use_container_width=True,
-    )
-    c3.plotly_chart(
-        make_line(df, "Failed logins", "RST flag count (proxy)"),
-        use_container_width=True,
-    )
+    chart_cols = st.columns(3)
+
+    packet_rate_key = "ft_Flow Packets/s"
+    if packet_rate_key in df.columns:
+        chart_cols[0].plotly_chart(
+            make_line(df, packet_rate_key, "Overall packet rate", "Packets/s"),
+            use_container_width=True,
+        )
+
+    if "ft_Fwd Packets/s" in df.columns and "ft_Bwd Packets/s" in df.columns:
+        chart_cols[1].plotly_chart(
+            make_directional_rate_chart(df),
+            use_container_width=True,
+        )
+
+    iat_key = "ft_Flow IAT Mean"
+    if iat_key in df.columns:
+        chart_cols[2].plotly_chart(
+            make_line(df, iat_key, "Mean time between packets", "Microseconds (µs)"),
+            use_container_width=True,
+        )
 
     # Alert history and prediction logs
     section("Incident log", f"{len(ss.alerts)} ALERTS")
@@ -1096,7 +1098,9 @@ def live_demo():
 # MAIN EXECUTION
 # ==================================================
 if ss.page == "quantum":
-    render_quantum_page()
+    render_quantum_page(
+        attack=ss.last if ss.last not in ("NORMAL", "MODEL ERROR") else None
+    )
 
 elif not paused and not ss.alert_paused:
     st.fragment(run_every=2.0)(live_demo)()

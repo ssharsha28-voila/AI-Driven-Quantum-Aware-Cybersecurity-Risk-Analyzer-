@@ -1,0 +1,51 @@
+{
+  "_readme": "Edit 'components' to change the cryptography each component uses. Edit 'attack_map' to change which component each attack affects (every value must be a name defined in 'components'). Fields per component: key_exchange, signature, encryption, hash (use null if not applicable). The app reloads this file automatically when it is saved.",
+
+  "attack_map": {
+    "BRUTE FORCE": "Authentication Server",
+    "PORT SCAN": "Network Perimeter / Firewall",
+    "DOS/DDOS": "Network Service Endpoint",
+    "WEB ATTACK": "Web Application Firewall / Gateway",
+    "INFILTRATION": "Internal Network / Endpoint",
+    "BOT": "Outbound Proxy / DNS Gateway"
+  },
+
+  "components": {
+    "Authentication Server": {
+      "key_exchange": "RSA-2048",
+      "signature": "ECDSA P-256",
+      "encryption": "AES-128",
+      "hash": "SHA-1"
+    },
+    "Network Perimeter / Firewall": {
+      "key_exchange": "DH-2048",
+      "signature": "RSA-2048",
+      "encryption": "AES-256",
+      "hash": "SHA-256"
+    },
+    "Network Service Endpoint": {
+      "key_exchange": "ECDH P-256",
+      "signature": "ECDSA P-256",
+      "encryption": "AES-256",
+      "hash": "SHA-384"
+    },
+    "Web Application Firewall / Gateway": {
+      "key_exchange": "ECDH P-256",
+      "signature": "RSA-2048",
+      "encryption": "AES-128",
+      "hash": "SHA-256"
+    },
+    "Internal Network / Endpoint": {
+      "key_exchange": "ECDH P-384",
+      "signature": "ECDSA P-384",
+      "encryption": "AES-256",
+      "hash": "SHA-384"
+    },
+    "Outbound Proxy / DNS Gateway": {
+      "key_exchange": "X25519",
+      "signature": "Ed25519",
+      "encryption": "ChaCha20-Poly1305",
+      "hash": "SHA-256"
+    }
+  }
+}

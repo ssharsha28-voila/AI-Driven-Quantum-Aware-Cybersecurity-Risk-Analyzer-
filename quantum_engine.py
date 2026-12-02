@@ -1,23 +1,25 @@
 """
-Quantum Risk Engine + Quantum Risk Assessment page (category-based).
+Quantum Risk Engine + Quantum Risk Assessment page (attack-driven).
 
-Independent of Random Forest attack detection.
+Independent of Random Forest attack detection, but driven by its output:
+the detected attack decides WHICH component is assessed.
 
-Input : cryptographic inventory
-        {component: {key_exchange, signature, encryption, hash}}
-Output: per-component and overall quantum risk RATINGS, threat explanation
-        and PQC migration recommendations.
+Config file (same folder): crypto_inventory.json
+    {
+      "attack_map": {attack: component name},
+      "components": {component: {key_exchange, signature, encryption, hash}}
+    }
 
 How it decides (no numeric scores):
   1. Every algorithm is placed in a vulnerability TIER from 1 to 5.
   2. Tier 4-5 algorithms count as "high-risk".
   3. A component is rated from the share of its algorithms that are high-risk.
-  4. The overall rating applies the same rule across the components.
 
 app.py uses:
     init_quantum_state()      once at start
     refresh_inventory()       every run (reloads file if changed, recomputes)
-    render_quantum_page()     when the Quantum Risk Assessment page is open
+    assess_attack(label)      assessment of the component hit by an attack
+    render_quantum_page(attack)  Quantum Risk Assessment page
     icon(), RATING_ORDER      small display / comparison helpers
 """
 from copy import deepcopy
@@ -31,8 +33,8 @@ import streamlit as st
 
 ss = st.session_state
 
-# Laptop 1 can drop its cryptographic configuration here.
-# The app re-reads it automatically whenever the file changes.
+# Edit this file to change the cryptography of each component or the
+# attack -> component mapping. It is re-read automatically when it changes.
 INVENTORY_PATH = Path(__file__).resolve().parent / "crypto_inventory.json"
 
 
@@ -71,7 +73,7 @@ def icon(value):
 
 
 # ==================================================
-# INVENTORY
+# DEFAULT CONFIG (used only if crypto_inventory.json is missing/invalid)
 # ==================================================
 SLOTS = ["key_exchange", "signature", "encryption", "hash"]
 
@@ -82,35 +84,63 @@ SLOT_LABELS = {
     "hash": "Hash",
 }
 
-# Illustrative sample. Real values should come from the simulated
-# system's configuration or inventory (crypto_inventory.json / editor).
-SAMPLE_INVENTORY = {
-    "Authentication": {
+DEFAULT_ATTACK_MAP = {
+    "BRUTE FORCE": "Authentication Server",
+    "PORT SCAN": "Network Perimeter / Firewall",
+    "DOS/DDOS": "Network Service Endpoint",
+    "WEB ATTACK": "Web Application Firewall / Gateway",
+    "INFILTRATION": "Internal Network / Endpoint",
+    "BOT": "Outbound Proxy / DNS Gateway",
+}
+
+DEFAULT_INVENTORY = {
+    "Authentication Server": {
         "key_exchange": "RSA-2048",
         "signature": "ECDSA P-256",
         "encryption": "AES-128",
         "hash": "SHA-1",
     },
-    "Secure Communication": {
-        "key_exchange": "ECDH P-256",
+    "Network Perimeter / Firewall": {
+        "key_exchange": "DH-2048",
         "signature": "RSA-2048",
         "encryption": "AES-256",
         "hash": "SHA-256",
     },
-    "Data Storage": {
-        "key_exchange": None,
-        "signature": None,
+    "Network Service Endpoint": {
+        "key_exchange": "ECDH P-256",
+        "signature": "ECDSA P-256",
+        "encryption": "AES-256",
+        "hash": "SHA-384",
+    },
+    "Web Application Firewall / Gateway": {
+        "key_exchange": "ECDH P-256",
+        "signature": "RSA-2048",
         "encryption": "AES-128",
+        "hash": "SHA-256",
+    },
+    "Internal Network / Endpoint": {
+        "key_exchange": "ECDH P-384",
+        "signature": "ECDSA P-384",
+        "encryption": "AES-256",
+        "hash": "SHA-384",
+    },
+    "Outbound Proxy / DNS Gateway": {
+        "key_exchange": "X25519",
+        "signature": "Ed25519",
+        "encryption": "ChaCha20-Poly1305",
         "hash": "SHA-256",
     },
 }
 
 
+# ==================================================
+# CONFIG VALIDATION
+# ==================================================
 def validate_inventory(raw):
-    """Validate and normalise an inventory dict."""
+    """Validate and normalise the components dict."""
     if not isinstance(raw, dict) or not raw:
         raise ValueError(
-            "Inventory must be a non-empty JSON object keyed by component name."
+            "'components' must be a non-empty JSON object keyed by component name."
         )
 
     clean = {}
@@ -132,6 +162,40 @@ def validate_inventory(raw):
             clean[str(component)][slot] = text or None
 
     return clean
+
+
+def validate_config(raw):
+    """
+    Validate the whole file. Returns (inventory, attack_map).
+    Also accepts the older flat format (components only); the default
+    attack map is then used.
+    """
+    if not isinstance(raw, dict) or not raw:
+        raise ValueError("File must be a non-empty JSON object.")
+
+    if "components" in raw:
+        components_raw = raw["components"]
+        map_raw = raw.get("attack_map", DEFAULT_ATTACK_MAP)
+    else:
+        components_raw = {k: v for k, v in raw.items() if not k.startswith("_")}
+        map_raw = DEFAULT_ATTACK_MAP
+
+    inventory = validate_inventory(components_raw)
+
+    if not isinstance(map_raw, dict):
+        raise ValueError("'attack_map' must be a JSON object.")
+
+    attack_map = {}
+    for attack, component in map_raw.items():
+        component = str(component).strip()
+        if component not in inventory:
+            raise ValueError(
+                f"attack_map: '{attack}' points to '{component}', which is "
+                "not defined in 'components'."
+            )
+        attack_map[str(attack).strip().upper()] = component
+
+    return inventory, attack_map
 
 
 # ==================================================
@@ -303,20 +367,6 @@ def rate_component(tiers):
     return "LOW"
 
 
-def rate_overall(ratings):
-    """Same idea, applied to the component ratings."""
-    total = len(ratings)
-    critical = sum(r == "CRITICAL" for r in ratings)
-
-    if total and critical * 2 > total:
-        return "CRITICAL"
-    if any(r in ("HIGH", "CRITICAL") for r in ratings):
-        return "HIGH"
-    if any(r == "MODERATE" for r in ratings):
-        return "MODERATE"
-    return "LOW"
-
-
 def component_status(rating):
     return {
         "CRITICAL": "Quantum vulnerable",
@@ -429,7 +479,7 @@ def build_migration_text(items):
 # ASSESSMENT
 # ==================================================
 def assess_inventory(inventory):
-    """Full quantum assessment. Recomputed whenever the inventory changes."""
+    """Assess every component. Recomputed whenever the file changes."""
     components = {}
 
     for component, cfg in inventory.items():
@@ -482,42 +532,38 @@ def assess_inventory(inventory):
             "details": details,
         }
 
-    rated = [c["rating"] for c in components.values() if c["algorithms"]]
-    overall = rate_overall(rated)
+    return {"components": components}
 
-    return {
-        "components": components,
-        "overall_level": overall,
-    }
+
+def assess_attack(attack):
+    """
+    Quantum assessment of the component affected by a detected attack.
+    Returns a dict (component, attack, rating, threat, migration, ...)
+    or None if the attack has no mapped component.
+    """
+    key = str(attack).strip().upper()
+    component = ss.attack_map.get(key)
+    if component is None:
+        return None
+
+    result = ss.quantum["components"].get(component)
+    if result is None:
+        return None
+
+    return {"attack": key, "component": component, **result}
 
 
 # ==================================================
-# SESSION STATE + INVENTORY INPUT
+# SESSION STATE + FILE INPUT
 # ==================================================
 def init_quantum_state():
     if "inventory" not in ss:
-        ss.inventory = deepcopy(SAMPLE_INVENTORY)
-        ss.inventory_source = "sample"
+        ss.inventory = deepcopy(DEFAULT_INVENTORY)
+        ss.attack_map = deepcopy(DEFAULT_ATTACK_MAP)
+        ss.inventory_source = "built-in defaults"
         ss.inventory_error = None
-        ss.inventory_editor = json.dumps(SAMPLE_INVENTORY, indent=2)
         ss.inv_mtime = None
         ss.quantum = assess_inventory(ss.inventory)
-
-
-def _apply_inventory_text():
-    try:
-        ss.inventory = validate_inventory(json.loads(ss.inventory_editor))
-        ss.inventory_source = "page editor"
-        ss.inventory_error = None
-    except Exception as error:
-        ss.inventory_error = f"Invalid inventory: {error}"
-
-
-def _reset_inventory():
-    ss.inventory = deepcopy(SAMPLE_INVENTORY)
-    ss.inventory_source = "sample"
-    ss.inventory_error = None
-    ss.inventory_editor = json.dumps(SAMPLE_INVENTORY, indent=2)
 
 
 def refresh_inventory():
@@ -529,11 +575,13 @@ def refresh_inventory():
             ss.inv_mtime = mtime
             try:
                 raw = json.loads(INVENTORY_PATH.read_text(encoding="utf-8"))
-                ss.inventory = validate_inventory(raw)
+                inventory, attack_map = validate_config(raw)
+                ss.inventory = inventory
+                ss.attack_map = attack_map
                 ss.inventory_source = INVENTORY_PATH.name
                 ss.inventory_error = None
-                ss.inventory_editor = json.dumps(ss.inventory, indent=2)
             except Exception as error:
+                # Keep the last good configuration and report the problem.
                 ss.inventory_error = (
                     f"Could not load {INVENTORY_PATH.name}: {error}"
                 )
@@ -543,106 +591,67 @@ def refresh_inventory():
 
 
 # ==================================================
-# QUANTUM RISK ASSESSMENT PAGE
+# QUANTUM RISK ASSESSMENT PAGE (depends on the detected attack)
 # ==================================================
-def _panel():
+def _panel(attack):
     refresh_inventory()
-    q = ss.quantum
-    comps = q["components"]
 
-    serious = sum(c["rating"] in ("HIGH", "CRITICAL") for c in comps.values())
-
-    top = st.columns(3)
-    top[0].metric(
-        "Overall quantum risk",
-        f"{icon(q['overall_level'])} {q['overall_level']}",
-    )
-    top[1].metric("Components rated High or Critical", f"{serious} of {len(comps)}")
-    top[2].metric("Components assessed", len(comps))
-
-    # Stacked bar: how many algorithms per tier, per component
-    names = list(comps)
-    fig = go.Figure()
-    for tier in range(1, 6):
-        fig.add_trace(go.Bar(
-            name=f"Tier {tier} – {TIER_LABELS[tier]}",
-            x=names,
-            y=[c["tiers"].count(tier) for c in comps.values()],
-            marker_color=TIER_COLORS[tier],
-        ))
-    fig.update_layout(
-        barmode="stack",
-        title="Algorithms per vulnerability tier",
-        yaxis=dict(title="Algorithms", dtick=1),
-        height=280,
-        margin=dict(l=10, r=10, t=35, b=10),
-        legend=dict(orientation="h", y=-0.25),
-    )
-    st.plotly_chart(fig, use_container_width=True)
-
-    st.subheader("Cryptographic Risk Assessment")
-
-    for name, comp in comps.items():
-        with st.container(border=True):
-            left, right = st.columns([4, 1])
-
-            left.markdown(f"#### {name}")
-            left.markdown(
-                f"{icon(comp['rating'])} **{comp['rating']}** — {comp['status']}"
-            )
-            left.markdown(f"`{comp['profile']}`")
-            left.markdown(f"**Threat:** {comp['threat']}")
-            left.markdown(f"**Migration:** {comp['migration']}")
-
-            right.metric(
-                "High-risk algorithms",
-                f"{comp['high_count']} of {comp['total']}",
-            )
-
-            if not comp["details"].empty:
-                with st.expander("Algorithm details"):
-                    st.dataframe(
-                        comp["details"],
-                        hide_index=True,
-                        use_container_width=True,
-                    )
-
-    if ss.inventory_source == "sample":
-        st.caption(
-            "Illustrative dashboard using sample configurations, "
-            "not live measurements."
-        )
-    else:
-        st.caption(
-            f"Assessment based on inventory from {ss.inventory_source}; "
-            "this is a configuration review, not a live network scan."
-        )
-
-
-def render_quantum_page():
-    st.header("🔐 Quantum Risk Assessment")
-    st.caption(
-        "Runs independently of the attack detector. Recalculates whenever "
-        "the cryptographic inventory changes."
-    )
-
-    with st.expander(
-        f"Cryptographic inventory (source: {ss.inventory_source})"
-    ):
-        st.caption(
-            f"Place a `{INVENTORY_PATH.name}` next to app.py to feed the "
-            "engine automatically, or edit the JSON here."
-        )
-        st.text_area(
-            "Inventory JSON",
-            key="inventory_editor",
-            height=300,
-        )
-        b1, b2, _ = st.columns([1, 1, 4])
-        b1.button("Apply", on_click=_apply_inventory_text, type="primary")
-        b2.button("Use sample", on_click=_reset_inventory)
+    impact = assess_attack(attack) if attack else None
 
     if ss.inventory_error:
         st.error(ss.inventory_error)
 
-    st.fragment(run_every=3.0)(_panel)()
+    if impact is None:
+        if attack:
+            st.warning(
+                f"No component is mapped to '{attack}' in "
+                f"{INVENTORY_PATH.name}."
+            )
+        else:
+            st.info(
+                "No attack detected yet. The quantum assessment of the "
+                "affected component appears here once an attack is detected."
+            )
+        return
+
+    rating = impact["rating"]
+
+    st.subheader(f"Affected component: {impact['component']}")
+
+    top = st.columns(3)
+    top[0].metric("Detected attack", impact["attack"])
+    top[1].metric("Quantum risk", f"{icon(rating)} {rating}")
+    top[2].metric(
+        "High-risk algorithms",
+        f"{impact['high_count']} of {impact['total']}",
+    )
+
+    with st.container(border=True):
+        st.markdown(f"{icon(rating)} **{rating}** — {impact['status']}")
+        st.markdown(f"`{impact['profile']}`")
+        st.markdown(f"**Threat:** {impact['threat']}")
+        st.markdown(f"**Migration:** {impact['migration']}")
+
+    if not impact["details"].empty:
+        with st.expander("Algorithm details", expanded=True):
+            st.dataframe(
+                impact["details"],
+                hide_index=True,
+                use_container_width=True,
+            )
+
+    st.caption(
+        f"Configuration read from {ss.inventory_source}; this is a "
+        "configuration review, not a live network scan."
+    )
+
+
+def render_quantum_page(attack=None):
+    st.header("🔐 Quantum Risk Assessment")
+    st.caption(
+        "Shows the quantum risk of the component affected by the most "
+        f"recent attack. Edit {INVENTORY_PATH.name} to change the "
+        "cryptography; changes are picked up automatically."
+    )
+
+    st.fragment(run_every=3.0)(_panel)(attack)
