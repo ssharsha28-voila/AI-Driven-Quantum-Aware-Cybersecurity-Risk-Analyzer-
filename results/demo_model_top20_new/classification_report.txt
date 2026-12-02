@@ -1,0 +1,24 @@
+Accuracy: 0.9274
+Macro F1: 0.9324
+
+                            precision    recall  f1-score   support
+
+                    BENIGN       0.90      0.86      0.88        21
+                       Bot       0.96      1.00      0.98        26
+                      DDoS       1.00      1.00      1.00        18
+             DoS GoldenEye       0.89      1.00      0.94        25
+                  DoS Hulk       0.95      1.00      0.98        21
+          DoS Slowhttptest       1.00      0.91      0.95        23
+             DoS slowloris       1.00      1.00      1.00        23
+               FTP-Patator       1.00      1.00      1.00        36
+                Heartbleed       1.00      1.00      1.00         4
+              Infiltration       1.00      0.89      0.94         9
+                  PortScan       1.00      0.93      0.96        27
+               SSH-Patator       1.00      0.97      0.99        35
+  Web Attack - Brute Force       0.81      0.54      0.65        24
+Web Attack - Sql Injection       1.00      1.00      1.00         2
+          Web Attack - XSS       0.61      0.87      0.71        23
+
+                  accuracy                           0.93       317
+                 macro avg       0.94      0.93      0.93       317
+              weighted avg       0.94      0.93      0.93       317
