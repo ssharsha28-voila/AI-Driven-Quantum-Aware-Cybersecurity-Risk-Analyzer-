@@ -22,7 +22,7 @@ from quantum_engine import (
 # FILE CONNECTIONS
 # ==================================================
 BASE_DIR = Path(__file__).resolve().parent
-MODEL_DIR = BASE_DIR / "results" / "demo_model"
+MODEL_DIR = BASE_DIR / "results" / "demo_model_top20"
 
 MODEL_PATH = MODEL_DIR / "model.joblib"
 IMPUTER_PATH = MODEL_DIR / "imputer.joblib"
